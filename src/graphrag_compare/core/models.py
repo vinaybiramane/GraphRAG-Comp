@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Document(BaseModel):
@@ -23,7 +23,13 @@ class Chunk(BaseModel):
     section: str | None = None
     char_start: int
     char_end: int
-    ordinal: int
+    ordinal: int = Field(ge=0)
+
+    @model_validator(mode='after')
+    def char_range_is_valid(self) -> 'Chunk':
+        if self.char_start > self.char_end:
+            raise ValueError(f"char_start ({self.char_start}) must be <= char_end ({self.char_end})")
+        return self
 
 
 class Entity(BaseModel):
@@ -38,6 +44,7 @@ class Entity(BaseModel):
 class Relationship(BaseModel):
     """A directed edge between two entities, with evidence back to chunks."""
 
+    relationship_id: str
     source_id: str
     target_id: str
     type: str  # ACTED_IN | DIRECTED | WROTE | PRODUCED | ...

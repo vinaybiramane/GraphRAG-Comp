@@ -25,13 +25,11 @@ def test_container_wires_fakes_by_default(tmp_path):
 
 
 def test_container_unknown_provider_raises(tmp_path):
+    import pytest
     settings = Settings(
         _env_file=None,
         sqlite_path=str(tmp_path / "t.db"),
         llm_provider="does-not-exist",
     )
-    try:
+    with pytest.raises(ValueError, match="does-not-exist"):
         Container(settings)
-        assert False, "expected ValueError"
-    except ValueError as e:
-        assert "does-not-exist" in str(e)

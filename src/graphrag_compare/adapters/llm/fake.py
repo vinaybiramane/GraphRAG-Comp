@@ -16,7 +16,7 @@ class FakeLLM:
     """
 
     def __init__(self, responses: list[str] | None = None) -> None:
-        self._responses = list(responses) if responses else None
+        self._responses = list(responses) if responses is not None else None
         self._idx = 0
 
     def complete(

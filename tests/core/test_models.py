@@ -37,6 +37,7 @@ def test_chunk_carries_provenance_range():
 def test_entity_and_relationship_and_community():
     e = Entity(entity_id="person:nolan", name="Christopher Nolan", type="Person")
     r = Relationship(
+        relationship_id="rel:nolan:directed:inception",
         source_id="person:nolan",
         target_id="movie:inception",
         type="DIRECTED",
@@ -54,3 +55,29 @@ def test_provenance_defaults_empty():
     assert p.relationship_ids == []
     assert p.chunk_ids == []
     assert p.community_ids == []
+
+
+def test_chunk_rejects_invalid_range():
+    import pytest
+    with pytest.raises(Exception):
+        Chunk(
+            chunk_id="x",
+            doc_id="d",
+            text="t",
+            char_start=100,
+            char_end=5,   # invalid
+            ordinal=0,
+        )
+
+
+def test_chunk_rejects_negative_ordinal():
+    import pytest
+    with pytest.raises(Exception):
+        Chunk(
+            chunk_id="x",
+            doc_id="d",
+            text="t",
+            char_start=0,
+            char_end=5,
+            ordinal=-1,  # invalid
+        )
