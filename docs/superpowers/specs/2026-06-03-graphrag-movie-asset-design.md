@@ -24,6 +24,13 @@ The asset serves two goals:
 clusters, franchises, genre scenes) and multi-hop relationships are intuitive and
 visually obvious, which makes the GraphRAG advantage easy to see.
 
+**Corpus scope:** ~200 movies selected **across franchises** to make communities
+dense and recognizable. **Must include the full Marvel Cinematic Universe** (a
+ready-made, instantly-recognizable community with strong shared-actor bridges to
+other franchises). Other franchises (e.g., Star Wars, Harry Potter, DC, Lord of the
+Rings) fill out the set to create multiple distinct, visibly-clustered communities
+plus cross-franchise actor/crew connections for multi-hop questions.
+
 **Hybrid learning approach:** The deliverable is a **custom-built pipeline**.
 Microsoft GraphRAG is used as a **reference** for techniques (Leiden community
 detection, hierarchical community summarization, local/global search) — studied and
@@ -306,8 +313,9 @@ rewrite.
 
 ## 10. Open Items for Implementation Planning
 
-- Concrete movie corpus scope (how many films/people for the POC — e.g., ~200–500
-  films across a few franchises/directors to make communities visible).
+- ~~Concrete movie corpus scope~~ — RESOLVED: ~200 films across franchises,
+  including the full Marvel Cinematic Universe (see §1). Remaining detail: exact
+  franchise mix to reach 200 and how many connected person nodes that implies.
 - Cross-encoder re-ranker choice (optional in baseline).
 - Exact provenance JSON schema (drives both UI and contract tests).
 - Graph visualization library final pick (`react-force-graph` vs. alternatives).
