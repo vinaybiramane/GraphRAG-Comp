@@ -37,13 +37,23 @@ class Container:
     def _build_llm(settings: Settings) -> LLMProvider:
         if settings.llm_provider == "fake":
             return FakeLLM()
-        # Real providers (e.g., "anthropic") are added in a later plan.
+        if settings.llm_provider == "anthropic":
+            from graphrag_compare.adapters.llm.anthropic import AnthropicLLM
+            return AnthropicLLM(
+                api_key=settings.anthropic_api_key,
+                model=settings.anthropic_model,
+            )
         raise ValueError(f"Unknown llm_provider: {settings.llm_provider}")
 
     @staticmethod
     def _build_embedder(settings: Settings) -> EmbeddingProvider:
         if settings.embedding_provider == "fake":
             return FakeEmbedder(dimension=settings.embedding_dim)
+        if settings.embedding_provider == "sentence-transformers":
+            from graphrag_compare.adapters.embeddings.sentence_transformers import (
+                SentenceTransformerEmbedder,
+            )
+            return SentenceTransformerEmbedder(model_name=settings.embedding_model)
         raise ValueError(
             f"Unknown embedding_provider: {settings.embedding_provider}"
         )
