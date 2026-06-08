@@ -6,6 +6,8 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
+    "wikipedia-api>=0.6",
+    "requests>=2.31",
 ]
 
 [project.optional-dependencies]

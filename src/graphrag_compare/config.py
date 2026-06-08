@@ -31,3 +31,8 @@ class Settings(BaseSettings):
 
     # Raw document storage
     raw_docs_dir: str = "data/raw"
+
+    # External APIs
+    tmdb_api_key: str = ""
+    wikipedia_language: str = "en"
+    wikipedia_user_agent: str = "graphrag-compare/0.1 (learning project)"
