@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from graphrag_compare.core.models import Chunk, Document
@@ -36,3 +37,22 @@ class IngestionStateRepository(Protocol):
     def get_state(self, doc_id: str, stage: str) -> str | None: ...
 
     def is_done(self, doc_id: str, stage: str) -> bool: ...
+
+
+@dataclass
+class VectorSearchResult:
+    chunk_id: str
+    score: float
+
+
+@runtime_checkable
+class VectorRepository(Protocol):
+    """Port for the vector store (Milvus in production, fake for tests)."""
+
+    def upsert_chunks(self, chunk_ids: list[str], vectors: list[list[float]], doc_ids: list[str] | None = None) -> None:
+        """Store embeddings keyed by chunk_id."""
+        ...
+
+    def search(self, query_vector: list[float], top_k: int = 10) -> list[VectorSearchResult]:
+        """Return top_k most similar chunk_ids with scores."""
+        ...
