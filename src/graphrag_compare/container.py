@@ -37,7 +37,12 @@ class Container:
     def _build_llm(settings: Settings) -> LLMProvider:
         if settings.llm_provider == "fake":
             return FakeLLM()
-        # Real providers (e.g., "anthropic") are added in a later plan.
+        if settings.llm_provider == "anthropic":
+            from graphrag_compare.adapters.llm.anthropic import AnthropicLLM
+            return AnthropicLLM(
+                api_key=settings.anthropic_api_key,
+                model=settings.anthropic_model,
+            )
         raise ValueError(f"Unknown llm_provider: {settings.llm_provider}")
 
     @staticmethod
