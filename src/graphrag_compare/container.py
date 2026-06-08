@@ -44,6 +44,11 @@ class Container:
     def _build_embedder(settings: Settings) -> EmbeddingProvider:
         if settings.embedding_provider == "fake":
             return FakeEmbedder(dimension=settings.embedding_dim)
+        if settings.embedding_provider == "sentence-transformers":
+            from graphrag_compare.adapters.embeddings.sentence_transformers import (
+                SentenceTransformerEmbedder,
+            )
+            return SentenceTransformerEmbedder(model_name=settings.embedding_model)
         raise ValueError(
             f"Unknown embedding_provider: {settings.embedding_provider}"
         )
