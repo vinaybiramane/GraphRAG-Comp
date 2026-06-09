@@ -31,6 +31,46 @@ CREATE TABLE IF NOT EXISTS ingestion_state (
     status  TEXT NOT NULL,
     PRIMARY KEY (doc_id, stage)
 );
+
+-- FTS5 virtual table for BM25 full-text search over chunk text.
+--
+-- Why a separate virtual table instead of querying chunks directly?
+-- SQLite's built-in LIKE operator does not support BM25 scoring — it's a
+-- simple O(n) scan with no relevance ranking. FTS5 builds an inverted index
+-- at insert time and exposes bm25() for proper term-frequency scoring.
+--
+-- content='chunks' means FTS5 does NOT duplicate the text — it references the
+-- real chunks table. The UNINDEXED marker on chunk_id means it's stored but
+-- not indexed (we use it as a lookup key, not a search term).
+--
+-- The INSERT trigger keeps the FTS5 index in sync automatically whenever
+-- chunks are added. The DELETE + UPDATE triggers handle re-ingestion.
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+    chunk_id UNINDEXED,
+    text,
+    content='chunks',
+    content_rowid='rowid'
+);
+
+CREATE TRIGGER IF NOT EXISTS chunks_fts_ai
+    AFTER INSERT ON chunks BEGIN
+    INSERT INTO chunks_fts(rowid, chunk_id, text)
+    VALUES (new.rowid, new.chunk_id, new.text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS chunks_fts_ad
+    AFTER DELETE ON chunks BEGIN
+    INSERT INTO chunks_fts(chunks_fts, rowid, chunk_id, text)
+    VALUES ('delete', old.rowid, old.chunk_id, old.text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS chunks_fts_au
+    AFTER UPDATE ON chunks BEGIN
+    INSERT INTO chunks_fts(chunks_fts, rowid, chunk_id, text)
+    VALUES ('delete', old.rowid, old.chunk_id, old.text);
+    INSERT INTO chunks_fts(rowid, chunk_id, text)
+    VALUES (new.rowid, new.chunk_id, new.text);
+END;
 """
 
 

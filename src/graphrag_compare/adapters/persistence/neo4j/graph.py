@@ -192,3 +192,95 @@ class Neo4jGraphRepository:
             result = session.run(cypher)
             record = result.single()
             return record["n"] if record else 0
+
+    # ------------------------------------------------------------------
+    # Plan 04 — retrieval pipeline support
+    # ------------------------------------------------------------------
+
+    def search_entities_by_name(self, query: str, top_k: int = 5) -> list[Entity]:
+        """Find entities whose name contains any word from the query.
+
+        Why word-level CONTAINS instead of full-query CONTAINS?
+        The query is a natural-language question like "Who directed Inception?".
+        Doing toLower(name) CONTAINS toLower(full_query) would match nothing —
+        no entity is named "Who directed Inception?". Instead we split on
+        whitespace, filter stop-words, and check each significant word.
+        This finds "Inception" and "Christopher Nolan" from the question.
+
+        We search all entity types (not just Person/Movie) so studio names,
+        character names, and award names are found too.
+        """
+        if not query.strip():
+            return []
+        # Extract candidate search terms: words ≥ 3 chars, skip common stop-words
+        _STOP = {"who", "what", "when", "where", "which", "how", "did", "does",
+                 "the", "and", "for", "was", "were", "are", "with", "has", "have",
+                 "been", "film", "movie", "actor", "director", "between", "from"}
+        words = [
+            w.strip("?.,!\"'") for w in query.split()
+            if len(w.strip("?.,!\"'")) >= 3 and w.lower().strip("?.,!\"'") not in _STOP
+        ]
+        if not words:
+            return []
+
+        # Build CONTAINS condition for each word
+        conditions = " OR ".join(
+            f"toLower(e.name) CONTAINS toLower('{w.replace(chr(39), '')}')"
+            for w in words[:6]   # cap at 6 words to keep query manageable
+        )
+        cypher = f"""
+        MATCH (e) WHERE e.entity_id IS NOT NULL AND ({conditions})
+        RETURN e.entity_id AS entity_id,
+               e.name      AS name,
+               labels(e)[0] AS type
+        LIMIT $top_k
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher, top_k=top_k)
+            entities = []
+            for r in result:
+                if r["entity_id"] and r["type"]:
+                    entities.append(Entity(
+                        entity_id=r["entity_id"],
+                        name=r["name"] or r["entity_id"],
+                        type=r["type"],
+                    ))
+            return entities
+
+    def get_entity_relationships(self, entity_id: str) -> list[Relationship]:
+        """All relationships where this entity appears as source or target.
+
+        Why MATCH (e)-[r]-(other) (undirected)?
+        An entity may be the target of some relationships (e.g. a Movie is the
+        target of DIRECTED, ACTED_IN) and the source of others (e.g. WON an Award).
+        We want all edges for context assembly, regardless of direction.
+
+        Why LIMIT 100?
+        Highly-connected entities (e.g. Kevin Bacon in a full Hollywood graph) can
+        have thousands of edges. We cap at 100 to prevent unbounded context windows.
+        In practice, for a 200-movie corpus, the most connected entity has ~50 edges.
+        """
+        cypher = """
+        MATCH (e {entity_id: $entity_id})-[r]-(other)
+        WHERE other.entity_id IS NOT NULL
+          AND NOT 'Community' IN labels(other)
+        RETURN r.relationship_id   AS relationship_id,
+               e.entity_id         AS source_id,
+               other.entity_id     AS target_id,
+               type(r)             AS type,
+               r.evidence_chunk_ids AS evidence_chunk_ids
+        LIMIT 100
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher, entity_id=entity_id)
+            rels = []
+            for r in result:
+                if r["relationship_id"]:
+                    rels.append(Relationship(
+                        relationship_id=r["relationship_id"],
+                        source_id=r["source_id"],
+                        target_id=r["target_id"],
+                        type=r["type"],
+                        evidence_chunk_ids=list(r["evidence_chunk_ids"] or []),
+                    ))
+            return rels

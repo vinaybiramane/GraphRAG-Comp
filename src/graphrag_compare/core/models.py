@@ -68,3 +68,31 @@ class Provenance(BaseModel):
     relationship_ids: list[str] = Field(default_factory=list)
     chunk_ids: list[str] = Field(default_factory=list)
     community_ids: list[str] = Field(default_factory=list)
+
+
+class QueryResult(BaseModel):
+    """Unified output from any retrieval pipeline.
+
+    Why a shared model across all three pipelines?
+    Plan 05 (Evaluation) compares Traditional RAG, GraphRAG Local, and GraphRAG
+    Global on identical questions. Every metric (faithfulness, relevance, latency,
+    cost) is computed from this model. A shared schema means Plan 05 has zero
+    knowledge of which pipeline produced the result — it just evaluates the fields.
+
+    context_chunks:
+        The exact text snippets fed to the LLM as context. Stored here so the
+        LLM-as-judge can check faithfulness without re-running retrieval. This is
+        the "what did the model see?" audit trail.
+
+    tokens_used:
+        Sum of input + output tokens. Tracks the cost difference — GraphRAG local/
+        global typically uses more tokens than traditional RAG because the context
+        includes entity/relationship lists on top of chunk text.
+    """
+
+    answer: str
+    provenance: Provenance
+    pipeline: str           # "traditional_rag" | "graphrag_local" | "graphrag_global"
+    latency_ms: float = 0.0
+    tokens_used: int = 0
+    context_chunks: list[str] = Field(default_factory=list)
