@@ -27,6 +27,21 @@ class ChunkRepository(Protocol):
 
     def get(self, chunk_id: str) -> Chunk | None: ...
 
+    # Plan 04 additions — used by retrieval pipelines
+    def get_by_ids(self, chunk_ids: list[str]) -> list[Chunk]:
+        """Bulk fetch chunks by id — preserves order of chunk_ids list."""
+        ...
+
+    def search_bm25(self, query: str, top_k: int = 15) -> list[tuple[str, float]]:
+        """BM25 full-text search. Returns (chunk_id, score) pairs, best first.
+
+        Why negative scores?
+        SQLite's bm25() function returns negative values — more negative means
+        more relevant. We return them as-is; RRF in the pipeline only uses rank
+        position, not the raw score value.
+        """
+        ...
+
 
 @runtime_checkable
 class IngestionStateRepository(Protocol):
@@ -74,3 +89,21 @@ class GraphRepository(Protocol):
     def get_entity_by_id(self, entity_id: str) -> Entity | None: ...
     def get_entity_count(self) -> int: ...
     def get_relationship_count(self) -> int: ...
+
+    # Plan 04 additions — used by retrieval pipelines
+    def search_entities_by_name(self, query: str, top_k: int = 5) -> list[Entity]:
+        """Text search on entity names — used for local search entry-point resolution.
+
+        Finds entities whose name contains any word from the query. This is the
+        first step of GraphRAG local search: turn the user's question into graph
+        entry points before traversal begins.
+        """
+        ...
+
+    def get_entity_relationships(self, entity_id: str) -> list[Relationship]:
+        """All relationships where this entity is the source or target.
+
+        Used by local search to collect evidence_chunk_ids — which chunks
+        mentioned this entity — so we can retrieve the supporting text.
+        """
+        ...
