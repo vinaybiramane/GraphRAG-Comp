@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import logging
+
 from neo4j import Driver, GraphDatabase
 
 from graphrag_compare.core.models import Community, Entity, Relationship
+
+logger = logging.getLogger(__name__)
 
 
 class Neo4jGraphRepository:
@@ -87,3 +91,104 @@ class Neo4jGraphRepository:
         with self._driver.session() as session:
             result = session.run(cypher, top_k=top_k)
             return [r["summary"] for r in result]
+
+    # ------------------------------------------------------------------
+    # Bulk read methods — used by GraphBuilder for community detection
+    # ------------------------------------------------------------------
+
+    def get_all_entities(self) -> list[Entity]:
+        """Return every entity node in the graph.
+
+        Why MATCH (e) WHERE e.entity_id IS NOT NULL?
+        Community nodes also live in Neo4j but have no entity_id.
+        This filter skips them without needing to enumerate all labels.
+        """
+        cypher = """
+        MATCH (e) WHERE e.entity_id IS NOT NULL
+        RETURN e.entity_id AS entity_id,
+               e.name      AS name,
+               labels(e)[0] AS type
+        ORDER BY e.entity_id
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher)
+            entities = []
+            for r in result:
+                if r["entity_id"] and r["type"]:
+                    entities.append(Entity(
+                        entity_id=r["entity_id"],
+                        name=r["name"] or r["entity_id"],
+                        type=r["type"],
+                    ))
+            return entities
+
+    def get_all_relationships(self) -> list[Relationship]:
+        """Return every relationship edge in the graph.
+
+        Why exclude Community label edges?
+        Community nodes have no meaningful relationships to traverse —
+        they are index nodes, not part of the entity graph.
+        """
+        cypher = """
+        MATCH (src)-[r]->(tgt)
+        WHERE src.entity_id IS NOT NULL
+          AND tgt.entity_id IS NOT NULL
+          AND NOT 'Community' IN labels(src)
+          AND NOT 'Community' IN labels(tgt)
+        RETURN r.relationship_id   AS relationship_id,
+               src.entity_id       AS source_id,
+               tgt.entity_id       AS target_id,
+               type(r)             AS type,
+               r.evidence_chunk_ids AS evidence_chunk_ids
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher)
+            rels = []
+            for r in result:
+                if r["relationship_id"] and r["source_id"] and r["target_id"]:
+                    rels.append(Relationship(
+                        relationship_id=r["relationship_id"],
+                        source_id=r["source_id"],
+                        target_id=r["target_id"],
+                        type=r["type"],
+                        evidence_chunk_ids=list(r["evidence_chunk_ids"] or []),
+                    ))
+            return rels
+
+    def get_entity_by_id(self, entity_id: str) -> Entity | None:
+        cypher = """
+        MATCH (e {entity_id: $entity_id})
+        WHERE e.entity_id IS NOT NULL
+        RETURN e.entity_id AS entity_id, e.name AS name, labels(e)[0] AS type
+        LIMIT 1
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher, entity_id=entity_id)
+            record = result.single()
+            if record and record["entity_id"]:
+                return Entity(
+                    entity_id=record["entity_id"],
+                    name=record["name"] or entity_id,
+                    type=record["type"],
+                )
+            return None
+
+    def get_entity_count(self) -> int:
+        cypher = "MATCH (e) WHERE e.entity_id IS NOT NULL RETURN count(e) AS n"
+        with self._driver.session() as session:
+            result = session.run(cypher)
+            record = result.single()
+            return record["n"] if record else 0
+
+    def get_relationship_count(self) -> int:
+        cypher = """
+        MATCH (src)-[r]->(tgt)
+        WHERE src.entity_id IS NOT NULL AND tgt.entity_id IS NOT NULL
+          AND NOT 'Community' IN labels(src)
+          AND NOT 'Community' IN labels(tgt)
+        RETURN count(r) AS n
+        """
+        with self._driver.session() as session:
+            result = session.run(cypher)
+            record = result.single()
+            return record["n"] if record else 0

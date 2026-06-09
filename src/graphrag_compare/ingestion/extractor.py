@@ -8,6 +8,22 @@ from graphrag_compare.core.ports.llm import LLMMessage, LLMProvider
 
 logger = logging.getLogger(__name__)
 
+# Closed vocabularies — must match the system prompt and Neo4j node labels exactly.
+# Why freeze them here (not just in the prompt)?
+# The LLM occasionally returns e.g. "Film" instead of "Movie", or invents "Concept".
+# Without enforcement those become orphan nodes with wrong labels in Neo4j,
+# breaking Cypher queries like MATCH (m:Movie). Filter early, log at DEBUG only
+# because deviation is expected at ~5% of extractions — not worth WARNING spam.
+VALID_ENTITY_TYPES: frozenset[str] = frozenset({
+    "Person", "Movie", "Studio", "Genre", "Character", "Award",
+})
+
+VALID_RELATIONSHIP_TYPES: frozenset[str] = frozenset({
+    "ACTED_IN", "DIRECTED", "WROTE", "PRODUCED",
+    "BELONGS_TO_GENRE", "PRODUCED_BY", "PLAYED_CHARACTER",
+    "PART_OF_COLLECTION", "WON", "NOMINATED_FOR",
+})
+
 _SYSTEM_PROMPT = """You are a knowledge graph extractor for movie domain text.
 
 Extract entities and relationships from the given text chunk.
@@ -88,22 +104,52 @@ class EntityRelationExtractor:
         entities: list[Entity] = []
         for e in data.get("entities", []):
             try:
+                etype = e["type"]
+                if etype not in VALID_ENTITY_TYPES:
+                    logger.debug(
+                        "Dropping entity with unknown type %r (chunk %s): %s",
+                        etype, chunk_id, e.get("entity_id", "?"),
+                    )
+                    continue
                 entities.append(Entity(
                     entity_id=e["entity_id"],
                     name=e["name"],
-                    type=e["type"],
+                    type=etype,
                 ))
             except (KeyError, Exception) as err:
                 logger.debug("Skipping malformed entity: %s — %s", e, err)
 
+        # Build a set of valid entity_ids so we can skip relationships that
+        # reference entities we just dropped (schema mismatch or malformed).
+        valid_entity_ids = {en.entity_id for en in entities}
+
         relationships: list[Relationship] = []
         for r in data.get("relationships", []):
             try:
+                rtype = r["type"]
+                src = r["source_id"]
+                tgt = r["target_id"]
+                if rtype not in VALID_RELATIONSHIP_TYPES:
+                    logger.debug(
+                        "Dropping relationship with unknown type %r (chunk %s)",
+                        rtype, chunk_id,
+                    )
+                    continue
+                # Only keep edges whose endpoints were accepted above.
+                # This prevents dangling references in Neo4j — a MERGE on a
+                # non-existent source/target node would silently create an
+                # untyped node if the MATCH returned nothing.
+                if src not in valid_entity_ids or tgt not in valid_entity_ids:
+                    logger.debug(
+                        "Dropping relationship %r — endpoint not in accepted entities",
+                        r.get("relationship_id", "?"),
+                    )
+                    continue
                 relationships.append(Relationship(
                     relationship_id=r["relationship_id"],
-                    source_id=r["source_id"],
-                    target_id=r["target_id"],
-                    type=r["type"],
+                    source_id=src,
+                    target_id=tgt,
+                    type=rtype,
                     evidence_chunk_ids=r.get("evidence_chunk_ids", [chunk_id]),
                 ))
             except (KeyError, Exception) as err:
