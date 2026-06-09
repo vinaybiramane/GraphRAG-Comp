@@ -107,3 +107,26 @@ class GraphRepository(Protocol):
         mentioned this entity — so we can retrieve the supporting text.
         """
         ...
+
+
+@runtime_checkable
+class EvalRepository(Protocol):
+    """Persists evaluation results for trend analysis across runs.
+
+    Why a separate repository?
+    EvalResult contains denormalised fields (question text, ground truth) that
+    belong to the eval domain, not the ingestion domain. Keeping it separate
+    lets us swap the eval store independently — e.g., to a hosted DB in production.
+    """
+
+    def save(self, result: "EvalResult") -> None:  # noqa: F821  (forward ref)
+        """Persist one EvalResult row. Idempotent on result_id."""
+        ...
+
+    def get_by_run(self, run_id: str) -> list["EvalResult"]:  # noqa: F821
+        """Load all results for a given run_id."""
+        ...
+
+    def list_run_ids(self) -> list[str]:
+        """Return all distinct run_ids, newest first."""
+        ...

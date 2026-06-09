@@ -71,6 +71,33 @@ CREATE TRIGGER IF NOT EXISTS chunks_fts_au
     INSERT INTO chunks_fts(rowid, chunk_id, text)
     VALUES (new.rowid, new.chunk_id, new.text);
 END;
+
+-- Evaluation results — one row per (run_id, pipeline, question_id) triple.
+--
+-- Why store ground_truth and context_chunks here?
+-- The golden fixtures can evolve. Storing them at eval time creates a snapshot
+-- so we can re-read old runs without needing the original fixtures file.
+-- context_chunks is stored as a JSON array so we don't need a separate table.
+CREATE TABLE IF NOT EXISTS eval_results (
+    result_id       TEXT PRIMARY KEY,
+    run_id          TEXT NOT NULL,
+    timestamp       TEXT NOT NULL,
+    pipeline        TEXT NOT NULL,
+    question_id     TEXT NOT NULL,
+    category        TEXT NOT NULL,
+    question        TEXT NOT NULL,
+    answer          TEXT NOT NULL,
+    faithfulness    REAL,
+    relevance       REAL,
+    entity_hit_rate REAL,
+    latency_ms      REAL,
+    tokens_used     INTEGER,
+    ground_truth    TEXT,
+    context_chunks  TEXT DEFAULT '[]'   -- JSON array of chunk strings
+);
+
+CREATE INDEX IF NOT EXISTS idx_eval_run      ON eval_results(run_id);
+CREATE INDEX IF NOT EXISTS idx_eval_pipeline ON eval_results(pipeline, category);
 """
 
 
